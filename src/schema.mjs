@@ -3,7 +3,7 @@ import { isAbsolute } from 'node:path';
 import { COMMON_EDITORS } from './editor.mjs';
 
 export const SCHEMA_VERSION = 1;
-export const COMMAND_TYPES = Object.freeze(['shell', 'pane', 'plugin_action']);
+export const COMMAND_TYPES = Object.freeze(['shell', 'pane', 'plugin_action', 'agent_restart']);
 export const CWD_MODES = Object.freeze(['focused', 'workspace']);
 
 const MAX_LABEL_LENGTH = 80;
@@ -104,9 +104,15 @@ export function normalizeCommand(value, { existingIds = [], existingSlots = [] }
   if (!COMMAND_TYPES.includes(type)) {
     throw new ConfigError(`type must be one of ${COMMAND_TYPES.join(', ')}`);
   }
-  const command = requireText(value.command, 'command', MAX_COMMAND_LENGTH);
-  if (/[\r\n]/u.test(command)) throw new ConfigError('command must be a single line');
-  if (type === 'plugin_action') parsePluginActionTarget(command);
+  // agent_restart acts on the focused agent pane itself, not on a command
+  // string, so it carries none. Anything typed into the Command field is dropped
+  // here rather than kept as dead text that would never run.
+  let command = '';
+  if (type !== 'agent_restart') {
+    command = requireText(value.command, 'command', MAX_COMMAND_LENGTH);
+    if (/[\r\n]/u.test(command)) throw new ConfigError('command must be a single line');
+    if (type === 'plugin_action') parsePluginActionTarget(command);
+  }
   let id;
   if (value.id === undefined || value.id === null || value.id === '') {
     id = uniqueId(slugify(label), existingIds);

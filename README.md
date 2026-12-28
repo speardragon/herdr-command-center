@@ -206,9 +206,9 @@ Trim the list to one entry to stop being asked.
 | `id` | stable identifier. Omit it and one is derived from the label (Korean labels keep readable ids). |
 | `slot` | the key that runs it: one of `1`-`9`, `0`, `a`-`z`. Omit it and the next free slot is assigned. |
 | `label` | what the popup shows. Up to 80 characters. |
-| `type` | `shell`, `pane`, or `plugin_action`. |
-| `command` | for `shell` and `pane`, a single-line shell command; for `plugin_action`, `<plugin_id>.<action_id>`. |
-| `cwd` | `focused` (default), `workspace`, or an absolute path. Ignored for `plugin_action`. |
+| `type` | `shell`, `pane`, `plugin_action`, or `agent_restart`. |
+| `command` | for `shell` and `pane`, a single-line shell command; for `plugin_action`, `<plugin_id>.<action_id>`. `agent_restart` takes none. |
+| `cwd` | `focused` (default), `workspace`, or an absolute path. Ignored for `plugin_action` and `agent_restart`. |
 | `description` | optional one-line note shown under the list. |
 
 > The file is only ever written atomically, and the popup refuses to save if the
@@ -234,10 +234,19 @@ Trim the list to one entry to stop being asked.
 | `shell` | Runs detached in the background, in the resolved `cwd`. Use it for things that open their own window — `code .`, `gh browse`. You will not see stdout. |
 | `pane` | Typed into the pane you were looking at and run there, so you see the output. Use it for `echo`, `git status`, `npm test`. |
 | `plugin_action` | Invokes another herdr plugin's action, as `<plugin_id>.<action_id>`. |
+| `agent_restart` | Quits the agent in the pane you were looking at (Ctrl+C) and relaunches it resuming the same session. `command` and `cwd` are ignored. |
 
 `pane` commands are refused when the focused pane is running an agent, because
 `herdr` would submit the line to that agent as a prompt instead of to a shell. You
 get a notification saying so rather than a prompt you did not mean to send.
+
+`agent_restart` is the mirror image: it only acts on a pane that *is* running an
+agent. It sends Ctrl+C to quit, waits for the shell prompt, then relaunches the
+agent on its previous conversation — `claude --continue`, `codex resume --last`.
+The focused pane must be running an agent Command Center knows how to resume
+(currently Claude and Codex); anything else is refused with a notification and
+the pane is left untouched, so an agent is never quit unless it can be brought
+back.
 
 ### Importing what you already have
 
@@ -259,8 +268,8 @@ listed with the reason rather than quietly dropped.
 
 ### Anything herdr can do
 
-`type` is deliberately just `shell`, `pane`, and `plugin_action`, because a
-`shell` command can call the `herdr` CLI and therefore do anything herdr does:
+The everyday types stay just `shell`, `pane`, and `plugin_action`, because a
+`shell` command can call the `herdr` CLI and therefore do most of what herdr does:
 
 ```toml
 [[commands]]
@@ -268,6 +277,13 @@ label = "Lazygit in a split"
 type = "shell"
 command = "herdr plugin pane open --plugin ray.file-explorer --entrypoint explorer --placement split"
 ```
+
+`agent_restart` is the exception that earns its own type: it acts on the pane you
+were looking at when the popup opened, and only the popup holds a reliable
+snapshot of which pane that was and which agent it runs. A detached `shell`
+command is handed no such snapshot — it would have to guess the target at run
+time — so restarting the focused agent is built in rather than left to a
+one-liner.
 
 ## Actions
 

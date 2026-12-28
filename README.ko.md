@@ -198,9 +198,9 @@ detached 프로세스로 흘러가 아무 일도 안 일어난 것처럼 보이�
 | `id` | 고정 식별자. 생략하면 label에서 만들어집니다(한글 label도 읽을 수 있는 id가 됩니다). |
 | `slot` | 실행 키: `1`-`9`, `0`, `a`-`z` 중 하나. 생략하면 비어 있는 다음 슬롯이 배정됩니다. |
 | `label` | 팝업에 보이는 이름. 최대 80자. |
-| `type` | `shell`, `pane`, 또는 `plugin_action`. |
-| `command` | `shell`과 `pane`은 한 줄 셸 커맨드, `plugin_action`은 `<plugin_id>.<action_id>`. |
-| `cwd` | `focused`(기본), `workspace`, 또는 절대 경로. `plugin_action`에서는 무시됩니다. |
+| `type` | `shell`, `pane`, `plugin_action`, 또는 `agent_restart`. |
+| `command` | `shell`과 `pane`은 한 줄 셸 커맨드, `plugin_action`은 `<plugin_id>.<action_id>`. `agent_restart`는 쓰지 않습니다. |
+| `cwd` | `focused`(기본), `workspace`, 또는 절대 경로. `plugin_action`과 `agent_restart`에서는 무시됩니다. |
 | `description` | 목록 아래에 보여줄 한 줄 설명(선택). |
 
 > 파일은 항상 원자적으로 기록되고, 팝업을 연 뒤 파일이 디스크에서 바뀌었다면 저장을
@@ -223,10 +223,17 @@ detached 프로세스로 흘러가 아무 일도 안 일어난 것처럼 보이�
 | `shell` | 백그라운드에서 분리되어 해석된 `cwd`에서 실행됩니다. 자체 창을 여는 것들에 적합합니다 — `code .`, `gh browse`. 표준 출력은 보이지 않습니다. |
 | `pane` | 보고 있던 페인에 입력되어 그 자리에서 실행되므로 출력이 보입니다. `echo`, `git status`, `npm test` 같은 것에 적합합니다. |
 | `plugin_action` | 다른 herdr 플러그인의 액션을 `<plugin_id>.<action_id>` 형태로 호출합니다. |
+| `agent_restart` | 보고 있던 페인의 agent를 Ctrl+C로 종료한 뒤 같은 세션을 이어받아 다시 띄웁니다. `command`와 `cwd`는 무시됩니다. |
 
 > 포커스된 페인에서 agent가 돌고 있으면 `pane` 커맨드는 거부됩니다. 그 경우 herdr가
 > 명령을 셸이 아니라 **agent에게 프롬프트로** 넣기 때문입니다. 의도하지 않은 프롬프트를
 > 보내는 대신 알림으로 이유를 알려줍니다.
+
+> `agent_restart`는 그 반대입니다. agent가 *돌고 있는* 페인에만 동작합니다. Ctrl+C로
+> 종료하고 셸 프롬프트가 돌아오길 기다린 뒤, 직전 대화를 이어받아 다시 띄웁니다 —
+> `claude --continue`, `codex resume --last`. 포커스된 페인이 Command Center가 재개
+> 방법을 아는 agent(현재는 Claude와 Codex)를 돌리고 있어야 하며, 그 외에는 알림과
+> 함께 거부하고 페인은 그대로 둡니다. 되살릴 수 없는 agent는 절대 종료하지 않습니다.
 
 ### 이미 갖고 있는 설정 가져오기
 
@@ -246,8 +253,8 @@ detached 프로세스로 흘러가 아무 일도 안 일어난 것처럼 보이�
 
 ### herdr가 할 수 있는 건 다 됩니다
 
-`type`을 `shell`·`pane`·`plugin_action` 셋으로만 둔 이유는, `shell` 커맨드가 `herdr`
-CLI를 호출할 수 있어서 herdr가 하는 일은 전부 가능하기 때문입니다:
+평소 쓰는 타입을 `shell`·`pane`·`plugin_action` 셋으로 둔 이유는, `shell` 커맨드가
+`herdr` CLI를 호출할 수 있어서 herdr가 하는 일은 대부분 가능하기 때문입니다:
 
 ```toml
 [[commands]]
@@ -255,6 +262,12 @@ label = "Lazygit in a split"
 type = "shell"
 command = "herdr plugin pane open --plugin ray.file-explorer --entrypoint explorer --placement split"
 ```
+
+`agent_restart`만 예외로 자기 타입을 갖는데, 팝업을 연 시점에 보고 있던 페인에
+동작하고, 그게 어느 페인이었고 어떤 agent를 돌리는지에 대한 믿을 수 있는 스냅샷은
+팝업만 갖고 있기 때문입니다. 분리 실행되는 `shell` 커맨드에는 그 스냅샷이 전달되지
+않아 실행 시점에 대상을 추측해야 하므로, 포커스된 agent 재시작은 한 줄짜리로 맡기지
+않고 내장했습니다.
 
 ## 액션
 

@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  AGENT_RESTART,
+  buildAgentQuitArgs,
+  buildAgentStartArgs,
   buildPaneLine,
   buildPluginActionArgs,
   buildShellSpawn,
@@ -41,6 +44,13 @@ function paneCommand(overrides = {}) {
   return {
     id: 'echo', slot: '1', label: 'Echo', type: 'pane',
     command: 'echo hello', cwd: 'focused', description: '', ...overrides,
+  };
+}
+
+function restartCommand(overrides = {}) {
+  return {
+    id: 'restart-agent', slot: '6', label: 'Restart focused agent', type: 'agent_restart',
+    command: '', cwd: 'focused', description: '', ...overrides,
   };
 }
 
@@ -311,6 +321,95 @@ test('executeCommand logs a failed plugin action', async () => {
   }), ExecutionError);
   assert.equal(events.at(-1)[0], 'plugin_action_failed');
   assert.equal(events.at(-1)[1].id, 'file-explorer');
+});
+
+test('buildAgentQuitArgs and buildAgentStartArgs address the pane by its id', () => {
+  assert.deepEqual(buildAgentQuitArgs('wG:p1', 'ctrl+c'), ['pane', 'send-keys', 'wG:p1', 'ctrl+c']);
+  assert.deepEqual(
+    buildAgentStartArgs('wG:p1', 'claude', ['--continue']),
+    ['agent', 'start', 'claude', '--kind', 'claude', '--pane', 'wG:p1', '--', '--continue'],
+  );
+});
+
+test('AGENT_RESTART is a frozen table of how to resume each supported agent', () => {
+  assert.deepEqual(AGENT_RESTART.claude.resume, ['--continue']);
+  assert.deepEqual(AGENT_RESTART.codex.resume, ['resume', '--last']);
+  assert.ok(Object.isFrozen(AGENT_RESTART));
+});
+
+test('an agent_restart quits the focused agent, then relaunches it on its session', async () => {
+  const calls = [];
+  const events = [];
+  const result = await executeCommand(restartCommand(), {
+    context: { focusedPaneId: 'wG:p1', focusedPaneAgent: 'claude' },
+    herdrBin: '/opt/homebrew/bin/herdr',
+    env: { PATH: '/usr/bin' },
+    spawn: () => { throw new Error('agent_restart must not spawn a shell'); },
+    execFile: async (bin, args) => { calls.push({ bin, args }); return { stdout: '{}', stderr: '' }; },
+    log: async (event, detail) => { events.push([event, detail]); },
+    sleep: noSleep,
+  });
+  assert.deepEqual(result, { status: 'restarted' });
+  // Two quit presses first, the relaunch last, and in that order.
+  assert.deepEqual(calls.map((call) => call.args), [
+    ['pane', 'send-keys', 'wG:p1', 'ctrl+c'],
+    ['pane', 'send-keys', 'wG:p1', 'ctrl+c'],
+    ['agent', 'start', 'claude', '--kind', 'claude', '--pane', 'wG:p1', '--', '--continue'],
+  ]);
+  assert.ok(calls.every((call) => call.bin === '/opt/homebrew/bin/herdr'));
+  assert.equal(events.at(-1)[0], 'agent_restart');
+  assert.equal(events.at(-1)[1].agent, 'claude');
+  assert.equal(events.at(-1)[1].paneId, 'wG:p1');
+});
+
+test('an agent_restart uses each agent kind\'s own resume flags', async () => {
+  const calls = [];
+  await executeCommand(restartCommand(), {
+    context: { focusedPaneId: 'wE:p4', focusedPaneAgent: 'codex' },
+    spawn: () => {},
+    execFile: async (bin, args) => { calls.push(args); return { stdout: '{}' }; },
+    sleep: noSleep,
+  });
+  assert.deepEqual(
+    calls.at(-1),
+    ['agent', 'start', 'codex', '--kind', 'codex', '--pane', 'wE:p4', '--', 'resume', '--last'],
+  );
+});
+
+test('an agent_restart refuses when there is no focused pane', async () => {
+  await assert.rejects(executeCommand(restartCommand(), {
+    context: { focusedPaneId: null, focusedPaneAgent: 'claude' },
+    spawn: () => {},
+    execFile: async () => { throw new Error('must not be called'); },
+    sleep: noSleep,
+  }), ExecutionError);
+});
+
+test('an agent_restart refuses a plain shell pane and says why', async () => {
+  const notes = [];
+  await assert.rejects(executeCommand(restartCommand(), {
+    context: { focusedPaneId: 'wG:p9', focusedPaneAgent: null },
+    spawn: () => {},
+    execFile: async () => { throw new Error('must not be called'); },
+    notify: async (title, body) => { notes.push(body); },
+    sleep: noSleep,
+  }), (error) => error instanceof ExecutionError && /not running an agent/u.test(error.message));
+  assert.equal(notes.length, 1, 'the user is told why nothing happened');
+});
+
+test('an agent_restart refuses an agent it cannot resume without touching the pane', async () => {
+  const notes = [];
+  let sent = 0;
+  await assert.rejects(executeCommand(restartCommand(), {
+    context: { focusedPaneId: 'wH:p2', focusedPaneAgent: 'grok' },
+    spawn: () => {},
+    execFile: async () => { sent += 1; return { stdout: '{}' }; },
+    notify: async (title, body) => { notes.push(body); },
+    sleep: noSleep,
+  }), (error) => error instanceof ExecutionError && /grok/u.test(error.message));
+  assert.equal(sent, 0, 'an agent we cannot bring back is never quit');
+  assert.equal(notes.length, 1);
+  assert.match(notes[0], /grok/u);
 });
 
 test('executeCommand rejects an unknown command type', async () => {

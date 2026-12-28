@@ -42,7 +42,7 @@ const FIELD_LABEL_WIDTH = 12;
 // focus.
 const FIELD_DESCRIPTIONS = Object.freeze({
   label: 'Shown in the popup grid. Up to 80 characters.',
-  command: 'For shell and pane, a single-line shell command. For plugin_action, <plugin_id>.<action_id>.',
+  command: 'For shell and pane, a single-line shell command. For plugin_action, <plugin_id>.<action_id>. agent_restart ignores it.',
   description: 'An optional one-line note, shown under the grid when this command is selected.',
 });
 // Type and Cwd pick from a short, named set where each value behaves
@@ -54,6 +54,7 @@ const CHOICE_DESCRIPTIONS = Object.freeze({
     shell: 'Runs detached in the background, in the resolved Cwd. Use it for things that open their own window, like "code ." or "gh browse" — you will not see stdout.',
     pane: 'Typed into the pane you were looking at and run there, so you see the output. Use it for things like "git status" or "npm test".',
     plugin_action: 'Invokes another herdr plugin\'s action, addressed as <plugin_id>.<action_id>. Cwd is ignored.',
+    agent_restart: 'Quits the agent in the pane you were looking at (Ctrl+C) and relaunches it on its own session. Command and Cwd are ignored.',
   }),
   cwd: Object.freeze({
     focused: 'Uses the directory of whichever pane was focused when the slot key was pressed.',
@@ -163,7 +164,9 @@ function listBody(view, width, budget, color, light) {
   const selected = commandInSlot(view.doc, SLOT_KEYS[cursor]);
   const detail = selected
     ? [
-      clipLine(`${selected.type} · ${selected.command}`, width),
+      // agent_restart carries no command, so it names only its type rather than
+      // trailing an empty " · " past the type.
+      clipLine(selected.command ? `${selected.type} · ${selected.command}` : selected.type, width),
       ...(selected.description.length > 0 ? [clipLine(selected.description, width)] : []),
     ]
     : [clipLine(`slot ${SLOT_KEYS[cursor]} is empty · enter to add a command here`, width)];

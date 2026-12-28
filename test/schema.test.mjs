@@ -20,7 +20,7 @@ import {
 
 test('exported vocabularies are frozen and complete', () => {
   assert.equal(SCHEMA_VERSION, 1);
-  assert.deepEqual([...COMMAND_TYPES], ['shell', 'pane', 'plugin_action']);
+  assert.deepEqual([...COMMAND_TYPES], ['shell', 'pane', 'plugin_action', 'agent_restart']);
   assert.deepEqual([...CWD_MODES], ['focused', 'workspace']);
   assert.ok(Object.isFrozen(COMMAND_TYPES));
 });
@@ -118,6 +118,20 @@ test('a pane command is validated like a shell command', () => {
   const command = normalizeCommand({ label: 'Echo', type: 'pane', command: 'echo hello' });
   assert.equal(command.type, 'pane');
   assert.equal(command.command, 'echo hello');
+});
+
+test('an agent_restart command needs no command string and stores none', () => {
+  const command = normalizeCommand({ label: 'Restart agent', type: 'agent_restart' });
+  assert.equal(command.type, 'agent_restart');
+  assert.equal(command.command, '');
+  assert.equal(command.slot, '1');
+});
+
+test('an agent_restart command drops anything typed into the command field', () => {
+  // The field is shown but ignored, so a leftover value must not be kept as dead
+  // text that would round-trip back into the file and mislead a reader.
+  const command = normalizeCommand({ label: 'Restart', type: 'agent_restart', command: 'ignored --continue' });
+  assert.equal(command.command, '');
 });
 
 test('normalizeCommand rejects every malformed field with a readable message', () => {

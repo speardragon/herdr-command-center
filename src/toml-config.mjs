@@ -40,8 +40,9 @@ function keyValue(key, value) {
 export function renderCommandBlock(command) {
   const lines = ['[[commands]]'];
   for (const key of COMMAND_KEYS) {
-    // An empty description would just be noise in a file meant to be read.
-    if (key === 'description' && !command[key]) continue;
+    // An empty description would just be noise in a file meant to be read, and an
+    // agent_restart command carries an empty command string for the same reason.
+    if ((key === 'description' || key === 'command') && !command[key]) continue;
     lines.push(keyValue(key, command[key]));
   }
   return `${lines.join('\n')}\n`;

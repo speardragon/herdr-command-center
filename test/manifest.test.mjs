@@ -85,7 +85,7 @@ test('both READMEs state the version floors the manifest enforces', async () => 
 test('both READMEs document every config field and the migration', async () => {
   for (const name of ['README.md', 'README.ko.md']) {
     const text = await readFile(new URL(`../${name}`, import.meta.url), 'utf8');
-    for (const field of ['schema_version', 'editor', 'slot', 'label', 'shell', 'pane', 'plugin_action', 'focused', 'workspace', 'description']) {
+    for (const field of ['schema_version', 'editor', 'slot', 'label', 'shell', 'pane', 'plugin_action', 'agent_restart', 'focused', 'workspace', 'description']) {
       assert.ok(text.includes(field), `${name} does not document ${field}`);
     }
     assert.ok(text.includes('[[commands]]'), `${name} does not show the TOML block shape`);
